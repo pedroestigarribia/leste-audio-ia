@@ -109,6 +109,7 @@ export async function writeSrt(
 export async function renderVideoClip(params: {
   sourcePath: string;
   outputPath: string;
+  sourceCredit?: string;
   srtPath?: string;
   candidate: Pick<ClipCandidate, "startTime" | "endTime">;
   options: RenderOptions;
@@ -149,6 +150,7 @@ export async function renderVideoClip(params: {
     "yuv420p",
     "-movflags",
     "+faststart",
+    ...(params.sourceCredit ? ["-metadata", "comment=" + params.sourceCredit] : []),
     params.outputPath,
   ];
 

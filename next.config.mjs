@@ -31,7 +31,7 @@ const nextConfig = {
   },
   async rewrites() {
     return {
-      beforeFiles: [
+      afterFiles: [
         {
           source: "/_next/static/css/0a0c1b725908b0cc.css",
           destination: "/api/stale-asset/css",

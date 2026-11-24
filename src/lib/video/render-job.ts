@@ -113,6 +113,7 @@ export async function renderSelectedVideoClips(
       const renderResult = await withVideoLimit("render", signal, () => renderVideoClip({
         sourcePath: job.sourcePath as string,
         outputPath: filePath,
+        sourceCredit: job.sourceCredit,
         srtPath,
         candidate: edited,
         options,

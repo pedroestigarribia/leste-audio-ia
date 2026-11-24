@@ -72,6 +72,7 @@ const rawEnvSchema = z.object({
   PROCESS_TIMEOUT_MS: z.string().optional(),
   YTDLP_BIN: z.string().optional(),
   YTDLP_PROXY_URL: z.string().optional(),
+  CUTS_ORIGINALS_DIR: z.string().optional(),
   FFMPEG_BIN: z.string().optional(),
   FFPROBE_BIN: z.string().optional(),
   TEMP_UPLOAD_DIR: z.string().optional(),
@@ -120,6 +121,7 @@ type ParsedEnv = {
   processTimeoutMs: number;
   ytDlpBin: string;
   ytDlpProxyUrl?: string;
+  cutsOriginalsDir?: string;
   ffmpegBin?: string;
   ffprobeBin?: string;
   tempUploadDir: string;
@@ -200,6 +202,7 @@ function readEnv(): ParsedEnv {
     processTimeoutMs: parsePositiveInt(parsed.PROCESS_TIMEOUT_MS, DEFAULTS.processTimeoutMs),
     ytDlpBin: normalizeOptionalString(parsed.YTDLP_BIN) ?? DEFAULTS.ytDlpBin,
     ytDlpProxyUrl: normalizeOptionalString(parsed.YTDLP_PROXY_URL),
+    cutsOriginalsDir: normalizeOptionalString(parsed.CUTS_ORIGINALS_DIR),
     ffmpegBin: normalizeOptionalString(parsed.FFMPEG_BIN),
     ffprobeBin: normalizeOptionalString(parsed.FFPROBE_BIN),
     tempUploadDir: normalizeOptionalString(parsed.TEMP_UPLOAD_DIR) ?? DEFAULTS.tempUploadDir,

@@ -43,6 +43,9 @@ function buildCacheRefreshScript() {
 
 function getLegacyAssetFallback(requestUrl) {
   const pathname = new URL(requestUrl || "/", "http://localhost").pathname;
+  const asset = /^\/_next\/static\/((?:chunks\/(?:app\/)?|css\/)[\w.-]+\.(?:js|css))$/.exec(pathname);
+  // O Next precisa servir o bundle atual para ativar os controles da página.
+  if (!asset || existsSync(path.join(nextStaticDir, asset[1]))) return undefined;
 
   if (/^\/_next\/static\/css\/[^/]+\.css$/.test(pathname)) {
     const cssFile = findFirstFile(path.join(nextStaticDir, "css"), (fileName) =>
@@ -51,6 +54,7 @@ function getLegacyAssetFallback(requestUrl) {
     return cssFile
       ? {
           contentType: "text/css; charset=utf-8",
+          cacheControl: "no-store, max-age=0",
           filePath: path.join(nextStaticDir, "css", cssFile),
         }
       : undefined;

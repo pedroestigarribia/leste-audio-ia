@@ -31,5 +31,6 @@ export async function GET() {
     deepseekModel: config.deepSeekModel,
     maxVideoUploadMb: config.maxVideoUploadMb,
     maxVideoDurationSec: config.maxVideoDurationSec,
+    clipSourceModes: ["upload", "youtube", "licensed-commons", "configured-library"],
   });
 }

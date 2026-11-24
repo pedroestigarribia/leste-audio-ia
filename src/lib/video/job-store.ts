@@ -103,6 +103,7 @@ export async function createVideoJob(params: {
   sourceType: VideoSourceType;
   sourceName: string;
   sourceUrl?: string;
+  useCommons?: boolean;
   sourcePath?: string;
   preferences?: ClipPreferences;
 }) {
@@ -118,6 +119,7 @@ export async function createVideoJob(params: {
     sourceType: params.sourceType,
     sourceName: params.sourceName,
     sourceUrl: params.sourceUrl,
+    useCommons: params.useCommons,
     sourcePath: params.sourcePath,
     preferences: params.preferences,
     candidates: [],

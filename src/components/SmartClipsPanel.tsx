@@ -210,6 +210,7 @@ export default function SmartClipsPanel() {
   const [sourceMode, setSourceMode] = useState<SourceMode>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [useCommons, setUseCommons] = useState(false);
   const [preferences, setPreferences] = useState<ClipPreferences>(INITIAL_PREFERENCES);
   const [renderOptions, setRenderOptions] = useState<RenderOptions>(INITIAL_RENDER_OPTIONS);
   const [job, setJob] = useState<PublicJob | null>(null);
@@ -303,7 +304,7 @@ export default function SmartClipsPanel() {
       let body: FormData | string;
       let headers: HeadersInit | undefined;
       if (sourceMode === "youtube") {
-        body = JSON.stringify({ sourceType: "youtube", url: youtubeUrl.trim(), preferences });
+        body = JSON.stringify({ sourceType: "youtube", url: youtubeUrl.trim(), preferences, useCommons });
         headers = { "Content-Type": "application/json" };
       } else {
         const formData = new FormData();
@@ -343,13 +344,13 @@ export default function SmartClipsPanel() {
     }
   }
 
-  async function resumeJob() {
+  async function resumeJob(searchCommons = false) {
     if (!job?.recoverableAction) return;
     setError("");
     setLoading(true);
     try {
       const data = await fetchJson(`/api/cuts/jobs/${job.jobId}/${job.recoverableAction === "render" ? "render" : "analyze"}`, {
-        body: JSON.stringify(job.recoverableAction === "render" ? { resume: true } : { preferences: job.preferences }),
+        body: JSON.stringify(job.recoverableAction === "render" ? { resume: true } : { preferences: job.preferences, ...(searchCommons ? { useCommons: true } : {}) }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -453,7 +454,11 @@ export default function SmartClipsPanel() {
             <label className="block text-sm font-bold text-slate-700">Link público do YouTube
               <input className="mt-2 min-h-12 w-full rounded-xl border border-slate-300 px-4 text-sm font-normal text-slate-950 outline-none focus:border-leste-blue focus:ring-2 focus:ring-blue-100" onChange={(event) => setYoutubeUrl(event.target.value)} placeholder="https://www.youtube.com/watch?v=..." type="url" value={youtubeUrl} />
             </label>
-            <p className="text-xs leading-5 text-slate-600">Use apenas vídeos seus ou autorizados. Alguns vídeos podem exigir login ou ser bloqueados pelo YouTube no servidor; nesses casos, envie o MP4.</p>
+            <p className="text-xs leading-5 text-slate-600">Use vídeos seus ou autorizados. Se o original estiver no acervo, o link já o identifica. Caso contrário, o app tenta obter o vídeo no YouTube.</p>
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+              <input checked={useCommons} className="mt-1 shrink-0 accent-leste-blue" onChange={(event) => setUseCommons(event.target.checked)} type="checkbox" />
+              <span><strong>Buscar cópia licenciada no Wikimedia Commons</strong><span className="mt-1 block text-xs leading-5 text-slate-600">Em vez de consultar o YouTube, envia somente o ID público ao Commons. Nem todo vídeo tem uma cópia. Os créditos acompanham o MP4.</span></span>
+            </label>
           </div> : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -494,6 +499,11 @@ export default function SmartClipsPanel() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><p className="break-words [overflow-wrap:anywhere] text-xs font-black uppercase tracking-[0.15em] text-leste-blue">{job.sourceName}</p><h3 className="mt-1 text-xl font-black text-slate-950">{STAGE_LABELS[job.stage]}</h3><p className="mt-1 text-sm text-slate-600">{job.message}</p></div><span className={`rounded-full px-3 py-1 text-xs font-black ${job.stage === "failed" ? "bg-red-100 text-red-700" : job.stage === "completed" ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-leste-blue"}`}>{job.progress}%</span></div>
         <ProgressBar label="Progresso do processamento" value={job.progress} />
         {job.error ? <ErrorBox message={job.error} /> : null}
+        {job.sourceOrigin ? <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          <p><strong>Origem do vídeo:</strong> {{ youtube: "YouTube", commons: "Wikimedia Commons", library: "Acervo autorizado" }[job.sourceOrigin]}</p>
+          {job.sourceCredit ? <><p className="select-text break-words [overflow-wrap:anywhere]">{job.sourceCredit}</p><ActionButton onClick={() => { void copyText(job.sourceCredit!); }} type="button" variant="secondary">{copied === job.sourceCredit ? "Copiado" : "Copiar créditos"}</ActionButton></> : null}
+        </div> : null}
+        {job.stage === "failed" && job.sourceType === "youtube" && job.recoverableAction === "analyze" && !job.sourceOrigin && !job.useCommons ? <ActionButton disabled={loading} onClick={() => { void resumeJob(true); }} type="button" variant="secondary">Buscar no Wikimedia Commons pelo mesmo link</ActionButton> : null}
         {job.stage === "failed" && job.recoverableAction ? <ActionButton disabled={loading} loading={loading} onClick={() => { void resumeJob(); }} type="button" variant="secondary"><WandSparkles className="h-4 w-4" /> Retomar {job.recoverableAction === "render" ? "cortes pendentes" : "análise"}</ActionButton> : null}
 
         {previewRange && canPreview ? <div className="space-y-2 rounded-2xl border border-blue-100 bg-slate-950 p-3"><div className="flex items-center justify-between gap-3 text-sm font-bold text-white"><span>Prévia do trecho {formatSeconds(previewRange.start)}–{formatSeconds(previewRange.end)}</span><button className="rounded-lg px-3 py-1 text-xs text-slate-300 hover:bg-white/10" onClick={() => { previewVideoRef.current?.pause(); previewStopAtRef.current = null; setPreviewRange(null); }} type="button">Fechar prévia</button></div>{youtubePreviewId ? <iframe allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black" key={`${previewRange.start}-${previewRange.end}`} src={`https://www.youtube-nocookie.com/embed/${youtubePreviewId}?start=${Math.floor(previewRange.start)}&end=${Math.ceil(previewRange.end)}`} title="Prévia do corte no YouTube" /> : <video className="max-h-[60vh] w-full rounded-xl bg-black" controls playsInline preload="metadata" ref={previewVideoRef} src={previewUrl} onTimeUpdate={(event) => { const player = event.currentTarget; if (previewStopAtRef.current !== null && player.currentTime >= previewStopAtRef.current) { player.pause(); previewStopAtRef.current = null; } }} />}</div> : null}

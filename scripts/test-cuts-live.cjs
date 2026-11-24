@@ -36,13 +36,14 @@ async function main() {
   const directory = await fs.mkdtemp(path.join(root, "cuts-live-test-"));
   let jobId;
   try {
+    const useCommons = process.env.CUT_TEST_USE_COMMONS === "1";
     const preferences = { mode: "discover", genre: "Educação", durationPreset: "custom", minDurationSec: 5, maxDurationSec: 20, desiredCount: 1 };
     let created;
     if (process.env.CUT_TEST_YOUTUBE_URL) {
       created = await json("/api/cuts/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType: "youtube", url: process.env.CUT_TEST_YOUTUBE_URL, preferences }),
+        body: JSON.stringify({ sourceType: "youtube", url: process.env.CUT_TEST_YOUTUBE_URL, preferences, useCommons }),
       });
     } else {
       const wav = path.join(directory, "narracao.wav");
@@ -73,6 +74,10 @@ async function main() {
     await json(`/api/cuts/jobs/${jobId}/analyze`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preferences }) });
     console.log("Análise iniciada; aguardando a transcrição.");
     const analyzed = await waitForJob(jobId, "ready_for_review");
+    if (useCommons) {
+      assert.equal(analyzed.sourceOrigin, "commons");
+      assert.match(analyzed.sourceCredit, /creativecommons\.org/);
+    }
     assert.ok(analyzed.transcript?.segments?.length, "A transcrição não retornou segmentos.");
     assert.ok(analyzed.candidates?.length, "A análise não retornou candidatos.");
     console.log("Transcrição e sugestões prontas; gerando corte.");
@@ -86,10 +91,23 @@ async function main() {
     const mp4 = await fetch(`${origin}${output.downloadUrl}`, { headers: { Range: "bytes=0-1023" } });
     assert.equal(mp4.status, 206);
     assert.equal(mp4.headers.get("content-type"), "video/mp4");
+    assert.equal(Buffer.from(await mp4.arrayBuffer()).toString("ascii", 4, 8), "ftyp");
+    const full = await fetch(`${origin}${output.downloadUrl}`, { signal: AbortSignal.timeout(90_000) });
+    assert.equal(full.status, 200);
+    const file = path.join(directory, "resultado.mp4");
+    const bytes = Buffer.from(await full.arrayBuffer());
+    await fs.writeFile(file, bytes);
+    const { stdout } = await execFileAsync(require("@derhuerst/ffprobe-static"), ["-v", "error", "-show_format", "-show_streams", "-of", "json", file]);
+    const media = JSON.parse(stdout);
+    const video = media.streams.find((stream) => stream.codec_type === "video");
+    const audio = media.streams.find((stream) => stream.codec_type === "audio");
+    assert.ok(video && audio && Number(media.format.duration) > 0);
+    assert.equal(video.width * 16, video.height * 9);
+    if (useCommons) assert.equal(media.format.tags.comment, analyzed.sourceCredit);
     const srt = await fetch(`${origin}${output.srtDownloadUrl}`);
     assert.equal(srt.status, 200);
-    assert.match(await srt.text(), /\d{2}:\d{2}:\d{2},\d{3}/);
-    console.log(`Teste real em ${origin}: upload, transcrição, análise, renderização MP4 e SRT concluídos.`);
+    assert.match(await srt.text(), /\d{2}:\d{2}:\d{2},\d{3} --> [^\n]+\r?\n\S/);
+    console.log(`Teste real em ${origin}: ${analyzed.sourceOrigin || "upload"}, ${analyzed.transcript.segments.length} segmento(s), MP4 ${video.width}x${video.height}, ${media.format.duration}s, ${audio.codec_name}, ${bytes.length} bytes e SRT.`);
   } finally {
     if (jobId) await fetch(`${origin}/api/cuts/jobs/${jobId}`, { method: "DELETE" }).catch(() => undefined);
     assert.ok(path.resolve(directory).startsWith(`${root}${path.sep}`));

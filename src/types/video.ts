@@ -182,6 +182,9 @@ export type VideoJobState = JobProgress & {
   sourceType: VideoSourceType;
   sourceName: string;
   sourceUrl?: string;
+  useCommons?: boolean;
+  sourceOrigin?: "youtube" | "library" | "commons";
+  sourceCredit?: string;
   metadata?: VideoMetadata;
   preferences?: ClipPreferences;
   transcript?: {

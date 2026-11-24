@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 const youtubeBodySchema = z.object({
   sourceType: z.literal("youtube"),
   url: z.string().trim().min(1, "Envie um link do YouTube.").max(2048),
+  useCommons: z.boolean().optional(),
   preferences: z.unknown().optional(),
 });
 
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
         sourceType: "youtube",
         sourceName: "Vídeo do YouTube",
         sourceUrl,
+        useCommons: body.useCommons,
         preferences: normalizeClipPreferences(body.preferences ?? {}),
       });
       return Response.json({ ok: true, jobId: job.jobId, job: toPublicJob(job) }, { status: 201 });

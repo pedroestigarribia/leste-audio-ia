@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import { getServerEnv } from "@/lib/env";
+import { findAuthorizedVideo, type AcquiredVideo } from "@/lib/video/authorized-source";
 import { getJobDir } from "@/lib/video/paths";
 import { runYtDlp } from "@/lib/video/yt-dlp-binary";
 
@@ -25,7 +26,7 @@ function acquisitionError(error: unknown) {
   const stderr = error && typeof error === "object" && "stderr" in error ? String(error.stderr) : "";
   const message = `${stderr} ${error instanceof Error ? error.message : ""}`;
   if (isRateLimited(error)) {
-    return new Error("O YouTube limitou o acesso deste servidor (429 ou verificação de robô). Tente mais tarde ou envie o MP4 autorizado.");
+    return new Error("O YouTube limitou o acesso deste servidor (429 ou verificação de robô). Você pode buscar uma cópia licenciada pelo mesmo link, tentar mais tarde ou usar o seu original.");
   }
   if (/private|sign in|login|cookies|members.only|age.restricted/i.test(message)) {
     return new Error("Este vídeo exige login ou tem acesso restrito. Envie um MP4 que você possa usar.");
@@ -39,7 +40,9 @@ function acquisitionError(error: unknown) {
   return new Error("Não foi possível obter o vídeo pelo link do YouTube. Tente outro link público ou envie o MP4 autorizado.");
 }
 
-export async function acquireYoutubeVideo(jobId: string, url: string, signal: AbortSignal) {
+export async function acquireYoutubeVideo(jobId: string, url: string, signal: AbortSignal, useCommons = false): Promise<AcquiredVideo> {
+  const original = await findAuthorizedVideo(jobId, url, useCommons, signal);
+  if (original) return original;
   if (Number(process.versions.node.split(".")[0]) < 22) {
     throw new Error("O download por link requer Node.js 22 ou superior no servidor.");
   }
@@ -61,22 +64,8 @@ export async function acquireYoutubeVideo(jobId: string, url: string, signal: Ab
     "--extractor-args", "youtube:player_client=web_embedded;player_skip=webpage",
   ];
   let completed = false;
-  let forceIpv6 = false;
-
-  async function runSource(args: string[], timeout: number) {
-    const options = { signal, timeout };
-    try {
-      return await runYtDlp([...common, ...(forceIpv6 ? ["--force-ipv6"] : []), ...args], options);
-    } catch (error) {
-      if (proxy || forceIpv6 || signal.aborted || !isRateLimited(error)) throw error;
-      try {
-        const result = await runYtDlp([...common, "--force-ipv6", ...args], options);
-        forceIpv6 = true;
-        return result;
-      } catch {
-        throw error;
-      }
-    }
+  function runSource(args: string[], timeout: number) {
+    return runYtDlp([...common, ...args], { signal, timeout });
   }
 
   try {
@@ -112,6 +101,7 @@ export async function acquireYoutubeVideo(jobId: string, url: string, signal: Ab
 
     return {
       sourcePath,
+      origin: "youtube",
       title: info.title?.slice(0, 160) || "Vídeo do YouTube",
       channel: info.channel || info.uploader,
       thumbnail: info.thumbnail,

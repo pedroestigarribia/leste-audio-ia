@@ -33,11 +33,11 @@ export async function processVideoJob(jobId: string, signal: AbortSignal) {
     await setJobProgress(jobId, "validating", 3, "Validando a origem do vídeo...");
 
     if ((!sourcePath || !(await fileExists(sourcePath))) && initialJob.sourceType === "youtube" && initialJob.sourceUrl) {
-      await setJobProgress(jobId, "acquiring", 8, "Obtendo o vídeo público do YouTube...");
-      const acquired = await acquireYoutubeVideo(jobId, initialJob.sourceUrl, signal);
+      await setJobProgress(jobId, "acquiring", 8, initialJob.useCommons ? "Buscando um original autorizado pelo ID do vídeo..." : "Obtendo o vídeo pelo link do YouTube...");
+      const acquired = await acquireYoutubeVideo(jobId, initialJob.sourceUrl, signal, initialJob.useCommons);
       sourcePath = acquired.sourcePath;
       sourceDetails = acquired;
-      await updateVideoJob(jobId, { sourcePath, sourceName: acquired.title });
+      await updateVideoJob(jobId, { sourcePath, sourceName: acquired.title, sourceOrigin: acquired.origin, sourceCredit: acquired.credit });
     }
     if (!sourcePath || !(await fileExists(sourcePath))) {
       throw new Error("O arquivo de vídeo não está disponível para processamento.");

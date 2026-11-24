@@ -8,7 +8,7 @@ import { normalizeClipPreferences } from "@/lib/video/preferences";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const bodySchema = z.object({ preferences: z.unknown().optional() }).default({});
+const bodySchema = z.object({ preferences: z.unknown().optional(), useCommons: z.boolean().optional() }).default({});
 
 type RouteContext = { params: Promise<{ jobId: string }> };
 
@@ -26,6 +26,7 @@ export async function POST(request: Request, context: RouteContext) {
     const preferences = normalizeClipPreferences(body.preferences ?? current.preferences ?? {});
     const prepared = await updateVideoJob(jobId, {
       preferences,
+      useCommons: current.sourceType === "youtube" && !current.sourcePath ? body.useCommons ?? current.useCommons : current.useCommons,
       stage: "validating",
       progress: 1,
       message: "Processamento iniciado.",

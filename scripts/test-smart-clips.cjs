@@ -184,18 +184,24 @@ async function main() {
     const acceptedResponse = await cutsRoute.POST(new Request("http://localhost/api/cuts/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceType: "youtube", url: youtubeUrl }),
+      body: JSON.stringify({ sourceType: "youtube", url: youtubeUrl, useCommons: true }),
     }));
     assert.equal(acceptedResponse.status, 201);
     const accepted = (await acceptedResponse.json()).job;
     assert.equal(accepted.sourceType, "youtube");
     assert.equal(accepted.sourceUrl, youtubeUrl);
+    assert.equal(accepted.useCommons, true);
     assert.equal("sourcePath" in accepted, false);
     await jobStore.updateVideoJob(accepted.jobId, { stage: "cancelled" });
     const downloadCalls = [];
     let blockDownload = false;
     let blockFirstMetadata = false;
+    const authorized = loadTypeScript("src/lib/video/authorized-source.ts", {
+      "@/lib/env": env, "@/lib/video/paths": paths, "@/lib/video/source-url": sourceUrls,
+    });
+    await require("./test-authorized-sources.cjs")({ authorized, loadTypeScript, env, paths, sourceUrls, jobId: accepted.jobId, tempDir, youtubeUrl });
     const youtubeSource = loadTypeScript("src/lib/video/youtube-source.ts", {
+      "@/lib/video/authorized-source": authorized,
       "@/lib/env": env,
       "@/lib/video/paths": paths,
       "@/lib/video/yt-dlp-binary": { runYtDlp: async (args) => {
@@ -226,11 +232,9 @@ async function main() {
     blockDownload = false;
     blockFirstMetadata = true;
     downloadCalls.length = 0;
-    const ipv6Acquired = await youtubeSource.acquireYoutubeVideo(accepted.jobId, youtubeUrl, new AbortController().signal);
-    assert.equal(await paths.fileExists(ipv6Acquired.sourcePath), true);
-    assert.ok(downloadCalls.some((args) => args.includes("--force-ipv6")));
-    assert.ok(downloadCalls.at(-1).includes("--force-ipv6"));
-    await fs.rm(ipv6Acquired.sourcePath);
+    await assert.rejects(youtubeSource.acquireYoutubeVideo(accepted.jobId, youtubeUrl, new AbortController().signal), /429/);
+    assert.equal(downloadCalls.length, 1);
+    assert.ok(!downloadCalls[0].includes("--force-ipv6"));
     proxyUrl = "file:///tmp/invalid";
     await assert.rejects(youtubeSource.acquireYoutubeVideo(accepted.jobId, youtubeUrl, new AbortController().signal), /YTDLP_PROXY_URL inválida/);
 
@@ -246,9 +250,11 @@ async function main() {
     });
     const retryResponse = await analyzeRoute.POST(new Request("http://localhost/api/cuts/jobs/legacy/analyze", {
       method: "POST",
+      body: JSON.stringify({ useCommons: true }),
     }), { params: Promise.resolve({ jobId: legacy.jobId }) });
     assert.equal(retryResponse.status, 202);
     assert.equal(legacyQueued, true);
+    assert.equal((await jobStore.getStoredJob(legacy.jobId)).useCommons, true);
     await jobStore.updateVideoJob(legacy.jobId, { stage: "cancelled" });
     assert.equal(jobStore.getStaleJobAction("rendering", "render", true), "render");
     assert.equal(jobStore.getStaleJobAction("transcribing", undefined, true), "analyze");
